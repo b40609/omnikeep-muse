@@ -82,6 +82,12 @@ ok audit-net --hours 24 --json          # Outbound domains, request counts, and 
 ok stats --json                         # Library overview (works as `ok --json stats` too)
 ```
 
+## How this was built
+
+OmniKeep for Muse was designed, implemented, reviewed, verified, and shipped by orchestrating a team of AI agents from Meta Muse — one human giving direction, agents doing the work, cross-checking each other before anything merged.
+
+The orchestration layer behind that workflow — **OmniKit** and **OmniMuse** — is coming soon. Follow [@b40609](https://github.com/b40609) to catch the release.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
