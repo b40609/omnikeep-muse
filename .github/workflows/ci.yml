@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run pytest
+        run: pytest -v
+
+      - name: Verify install.sh syntax
+        run: bash -n install.sh
+
+      - name: Verify CLI flags and MCP handshake
+        run: |
+          TMPDB="$(mktemp -u)/ci.db"
+          ok --db "$TMPDB" stats --json
+          ok --json --db "$TMPDB" stats
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}\n' | omnikeep-muse --db "$TMPDB" mcp | grep -q '"omnikeep-muse"'
