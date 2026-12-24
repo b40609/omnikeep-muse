@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import difflib
 import hashlib
 import json
 import os
@@ -53,17 +52,51 @@ def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+EXCERPT_MAX_CHARS = 400
+FUZZY_META_SCAN_LIMIT = 2000
+FUZZY_CONTENT_CANDIDATE_LIMIT = 150
+FUZZY_TIME_BUDGET_S = 0.25
+FUZZY_MAX_ANCHOR_HITS = 40
+
 _EXCERPT_SKIP_RE = re.compile(
     r"^(skip to (main )?content|navigation menu|sign in|sign up|log in|"
     r"subscribe|advertisement|cookie|menu|search)\b",
     re.IGNORECASE,
 )
+_TABLE_SEP_RE = re.compile(r"^\|?[\s:\-]+\|[\s\|:\-]*$")
 
 
-def make_excerpt(content_md: str, limit: int = 400) -> str:
-    """First meaningful prose of the content — never nav chrome or a heading.
+def truncate_excerpt(text: str, limit: int = EXCERPT_MAX_CHARS) -> str:
+    """Uniformly truncate an excerpt or AI summary so it never exceeds ``limit`` chars."""
+    if not text:
+        return ""
+    cleaned = " ".join(text.split()).strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    if limit <= 1:
+        return cleaned[:limit]
+    cut = cleaned[:limit]
+    for sep in ("。", ". ", "！", "？", "; ", "；"):
+        idx = cut.rfind(sep)
+        if idx >= limit * 0.5:
+            candidate = cut[: idx + len(sep)].strip()
+            if len(candidate) <= limit:
+                return candidate
+    prefix = cleaned[: limit - 1]
+    if " " in prefix and prefix.rfind(" ") >= (limit - 1) * 0.5:
+        prefix = prefix.rsplit(" ", 1)[0]
+    return prefix.rstrip() + "…"
 
-    Used only until analysis lands; afterwards the AI summary is the excerpt.
+
+def _effective_excerpt(ai_summary: str | None, stored_excerpt: str | None) -> str:
+    raw = ai_summary if ai_summary else (stored_excerpt or "")
+    return truncate_excerpt(raw, EXCERPT_MAX_CHARS)
+
+
+def make_excerpt(content_md: str, limit: int = EXCERPT_MAX_CHARS) -> str:
+    """First meaningful prose of the content — never nav chrome or raw Markdown syntax.
+
+    Used only until analysis lands; afterwards the truncated AI summary is the excerpt.
     """
     if not content_md:
         return ""
@@ -88,15 +121,24 @@ def make_excerpt(content_md: str, limit: int = 400) -> str:
             break
     text = " ".join(parts).strip()
     if not text:
-        text = " ".join(content_md.split())[:limit]
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    for sep in ("。", ". ", "！", "？", "; ", "；"):
-        idx = cut.rfind(sep)
-        if idx >= limit * 0.5:
-            return cut[: idx + len(sep)].strip()
-    return cut.rsplit(" ", 1)[0].strip() + "…"
+        # Clean fallback for pure code/table/heading notes without dumping raw Markdown markers.
+        fallback_parts: list[str] = []
+        for raw_line in content_md.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("```") or _TABLE_SEP_RE.match(line):
+                continue
+            line = re.sub(r"^#{1,6}\s+", "", line)
+            line = re.sub(r"^[-*+>]\s+", "", line)
+            line = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", line)
+            line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
+            line = line.replace("|", " ").replace("`", "")
+            line = " ".join(line.split()).strip()
+            if line and not _EXCERPT_SKIP_RE.match(line):
+                fallback_parts.append(line)
+            if sum(len(p) for p in fallback_parts) >= limit * 2:
+                break
+        text = " ".join(fallback_parts).strip()
+    return truncate_excerpt(text, limit)
 
 
 def default_home() -> Path:
@@ -386,7 +428,7 @@ class OmniKeepDB:
 
             if url_hash:
                 existing = self.conn.execute(
-                    "SELECT item_id, content_md, title, lifecycle_status FROM items WHERE canonical_url_hash = ?",
+                    "SELECT item_id, content_md, title, ai_summary, lifecycle_status FROM items WHERE canonical_url_hash = ?",
                     (url_hash,),
                 ).fetchone()
                 if existing:
@@ -402,13 +444,13 @@ class OmniKeepDB:
                     )
 
                     if should_update_content:
-                        excerpt = make_excerpt(content_md)
+                        excerpt = _effective_excerpt(existing["ai_summary"], make_excerpt(content_md))
                         self.conn.execute(
                             """
                             UPDATE items SET
                                 title = CASE WHEN ? != '' THEN ? ELSE title END,
                                 content_md = ?,
-                                excerpt = CASE WHEN ai_summary != '' THEN ai_summary ELSE ? END,
+                                excerpt = ?,
                                 word_count = ?,
                                 content_sha256 = ?,
                                 fetch_status = ?,
@@ -575,9 +617,18 @@ class OmniKeepDB:
         points = [str(x).strip() for x in (key_points or []) if str(x).strip()]
         clean_tags = [t for t in (tags or []) if normalize_tag(str(t))]
         if not summary:
-            raise ValueError("analysis gate: summary is required")
+            raise ValueError(
+                "analysis gate (v0.2+): summary is required. "
+                'Migration: pass summary="..." in MCP omnikeep_submit_analysis '
+                'or --summary "..." in CLI `ok analyze`.'
+            )
         if not points:
-            raise ValueError("analysis gate: at least one key point is required (--points)")
+            raise ValueError(
+                "analysis gate (v0.2+): at least one key point is required "
+                "(breaking change from v0.1 summary-only writes). "
+                'Migration: pass key_points=["point 1", ...] in MCP omnikeep_submit_analysis '
+                'or --points "p1|p2" in CLI `ok analyze`.'
+            )
         item_id = self.resolve_item_id(item_id)
         ts = now_ms()
         with self.transaction():
@@ -587,7 +638,12 @@ class OmniKeepDB:
             if not exists:
                 return False
             if not clean_tags and not self.get_tags(item_id):
-                raise ValueError("analysis gate: at least one tag is required (--tags)")
+                raise ValueError(
+                    "analysis gate (v0.2+): at least one tag is required on the item or in this call "
+                    "(breaking change from v0.1). "
+                    'Migration: pass tags=["tag1"] in MCP omnikeep_submit_analysis, '
+                    '--tags "t1,t2" in CLI `ok analyze`, or tag the item first.'
+                )
             self.conn.execute(
                 """
                 UPDATE items SET
@@ -605,7 +661,7 @@ class OmniKeepDB:
                 """,
                 (
                     summary,
-                    summary[:400],
+                    truncate_excerpt(summary, EXCERPT_MAX_CHARS),
                     json.dumps(points, ensure_ascii=False),
                     json.dumps(entities or [], ensure_ascii=False),
                     json.dumps(action_hints or [], ensure_ascii=False),
@@ -665,8 +721,7 @@ class OmniKeepDB:
         if not row:
             return None
         d = dict(row)
-        if d.get("ai_summary"):
-            d["excerpt"] = d["ai_summary"]
+        d["excerpt"] = _effective_excerpt(d.get("ai_summary"), d.get("excerpt"))
         d["tags"] = self.get_tags(item_id)
         d["ai_key_points"] = json.loads(d.pop("ai_key_points_json"))
         d["ai_entities"] = json.loads(d.pop("ai_entities_json"))
@@ -711,8 +766,7 @@ class OmniKeepDB:
         out = []
         for r in rows:
             item = dict(r)
-            if item.get("ai_summary"):
-                item["excerpt"] = item["ai_summary"]
+            item["excerpt"] = _effective_excerpt(item.get("ai_summary"), item.get("excerpt"))
             item["tags"] = self.get_tags(item["item_id"])
             out.append(item)
         return out
@@ -790,8 +844,7 @@ class OmniKeepDB:
         results = []
         for r in rows:
             d = dict(r)
-            if d.get("ai_summary"):
-                d["excerpt"] = d["ai_summary"]
+            d["excerpt"] = _effective_excerpt(d.get("ai_summary"), d.get("excerpt"))
             d["tags"] = self.get_tags(d["item_id"])
             d["search_route"] = route
             results.append(d)
@@ -815,78 +868,200 @@ class OmniKeepDB:
             prev = cur
         return prev[-1]
 
+    @staticmethod
+    def _fuzzy_cap(term: str) -> int:
+        """Max allowed edit distance for a term (0 means exact substring only).
+
+        CJK terms >= 4 chars allow fuzzy matching; non-CJK terms require >= 5 chars
+        to prevent noisy 4-letter English false positives (e.g. test/text/best).
+        """
+        is_cjk = bool(_CJK_RE.search(term))
+        if is_cjk:
+            if len(term) < 4:
+                return 0
+            return 1 if len(term) <= 6 else 2
+        if len(term) < 5:
+            return 0
+        return 1 if len(term) <= 6 else 2
+
+    @staticmethod
+    def _pigeonhole_pieces(term: str, cap: int) -> list[str]:
+        """Split ``term`` into ``cap + 1`` contiguous pieces.
+
+        By the pigeonhole principle, any string within edit distance ``cap``
+        must contain at least one piece verbatim.
+        """
+        if cap <= 0:
+            return [term]
+        k = cap + 1
+        base, rem = divmod(len(term), k)
+        pieces: list[str] = []
+        pos = 0
+        for i in range(k):
+            step = base + (1 if i < rem else 0)
+            piece = term[pos : pos + step]
+            if piece:
+                pieces.append(piece)
+            pos += step
+        return pieces
+
     @classmethod
     def _term_fuzzy_match(
         cls, term: str, fields: list[tuple[float, str]]
     ) -> tuple[float, str] | None:
         """Best (score, matched_text) for one query term across weighted fields."""
         term_l = term.lower()
+        cap = cls._fuzzy_cap(term)
+        pieces = cls._pigeonhole_pieces(term_l, cap) if cap > 0 else []
+        is_cjk = bool(_CJK_RE.search(term))
         best: tuple[float, str] | None = None
+
         for weight, text in fields:
             if not text:
                 continue
-            if term_l in text.lower():
+            text_l = text.lower()
+            if term_l in text_l:
                 cand = (weight, term)
                 if best is None or cand[0] > best[0]:
                     best = cand
                 continue
-            if len(term) < 4:
+            if cap <= 0:
                 continue
-            cap = 1 if len(term) <= 6 else 2
-            if _CJK_RE.search(term):
+            # Fast pigeonhole rejection before any tokenization or Levenshtein work.
+            if not any(p in text_l for p in pieces):
+                continue
+
+            if is_cjk:
                 compact = re.sub(r"[\s\W_]+", "", text[:20000], flags=re.UNICODE)
-                windows = {
-                    compact[i : i + n]
-                    for n in (len(term) - 1, len(term), len(term) + 1)
-                    if n >= 2
-                    for i in range(0, max(0, len(compact) - n + 1))
-                }
-                candidates = windows
+                compact_l = compact.lower()
+                tlen = len(term_l)
+                candidates: set[str] = set()
+                for piece in pieces:
+                    start = 0
+                    found_hits = 0
+                    plen = len(piece)
+                    while found_hits < FUZZY_MAX_ANCHOR_HITS:
+                        idx = compact_l.find(piece, start)
+                        if idx < 0:
+                            break
+                        found_hits += 1
+                        start = idx + 1
+                        for n in (tlen - cap, tlen, tlen + cap):
+                            if n < 2 or n > len(compact):
+                                continue
+                            lo = max(0, idx - (n - plen))
+                            hi = min(idx, len(compact) - n)
+                            for w_start in range(lo, hi + 1):
+                                candidates.add(compact[w_start : w_start + n])
             else:
-                tokens = set(re.findall(r"[a-z0-9][a-z0-9_-]*", text.lower()))
-                candidates = tokens | {
+                tokens = set(re.findall(r"[a-z0-9][a-z0-9_-]*", text_l))
+                expanded = tokens | {
                     part for tok in tokens for part in re.split(r"[-_]", tok) if part
                 }
+                candidates = {
+                    tok
+                    for tok in expanded
+                    if abs(len(tok) - len(term_l)) <= cap and any(p in tok for p in pieces)
+                }
+
             for cand_text in candidates:
-                if abs(len(cand_text) - len(term)) > cap:
+                cand_l = cand_text.lower()
+                if abs(len(cand_l) - len(term_l)) > cap:
                     continue
-                dist = cls._edit_distance(term_l, cand_text.lower(), cap)
+                dist = cls._edit_distance(term_l, cand_l, cap)
                 if dist > cap:
                     continue
-                ratio = difflib.SequenceMatcher(None, term_l, cand_text.lower()).ratio()
-                if ratio < 0.7:
+                # Single similarity check derived directly from edit distance (no difflib double-work).
+                sim = 1.0 - dist / max(len(term_l), len(cand_l))
+                if sim < 0.7:
                     continue
-                score = weight * (1.0 - dist / (len(term) + 1))
+                score = weight * (1.0 - dist / (len(term_l) + 1))
                 if best is None or score > best[0]:
                     best = (score, cand_text)
         return best
 
-    def _fuzzy_search(
-        self, terms: list[str], *, limit: int, lifecycles: tuple[str, ...]
-    ) -> list[dict[str, Any]]:
+    def _query_fuzzy_content_candidates(
+        self, terms: list[str], *, lifecycles: tuple[str, ...]
+    ) -> list[sqlite3.Row]:
+        """Narrow content-scan candidates in SQL/FTS5 before loading content_md into Python."""
         lc_placeholders = ",".join("?" for _ in lifecycles)
-        rows = self.conn.execute(
-            f"""
+        fts_groups: list[str] = []
+        like_clauses: list[str] = []
+        like_params: list[Any] = []
+
+        for term in terms:
+            cap = self._fuzzy_cap(term)
+            pieces = self._pigeonhole_pieces(term, cap) if cap > 0 else [term]
+            if self.trigram_enabled and all(len(p) >= 3 for p in pieces):
+                group = " OR ".join('"' + p.replace('"', '""') + '"' for p in pieces)
+                fts_groups.append(f"({group})" if len(pieces) > 1 else group)
+            else:
+                piece_or: list[str] = []
+                for p in pieces:
+                    pat = f"%{_escape_like(p)}%"
+                    piece_or.append(
+                        "(s.content_md LIKE ? ESCAPE '\\' OR s.title LIKE ? ESCAPE '\\' "
+                        "OR s.ai_summary LIKE ? ESCAPE '\\' OR s.tags_flat LIKE ? ESCAPE '\\')"
+                    )
+                    like_params.extend([pat, pat, pat, pat])
+                like_clauses.append("(" + " OR ".join(piece_or) + ")")
+
+        if fts_groups:
+            fts_expr = " AND ".join(fts_groups)
+            extra_where = (" AND " + " AND ".join(like_clauses)) if like_clauses else ""
+            sql = f"""
+                SELECT i.item_id, i.title, i.title_override, i.canonical_url, i.domain,
+                       i.ai_summary, i.excerpt, i.is_starred, i.lifecycle_status,
+                       i.created_at_ms, i.updated_at_ms, s.tags_flat, s.content_md
+                FROM items_fts
+                JOIN items i ON i.rowid = items_fts.rowid
+                JOIN items_fts_source s ON s.item_rowid = i.rowid
+                WHERE items_fts MATCH ?
+                  AND i.lifecycle_status IN ({lc_placeholders})
+                  {extra_where}
+                ORDER BY i.updated_at_ms DESC
+                LIMIT ?
+            """
+            params = [fts_expr, *lifecycles, *like_params, FUZZY_CONTENT_CANDIDATE_LIMIT]
+            return self.conn.execute(sql, params).fetchall()
+
+        where_like = " AND ".join(like_clauses) if like_clauses else "1=0"
+        sql = f"""
             SELECT i.item_id, i.title, i.title_override, i.canonical_url, i.domain,
                    i.ai_summary, i.excerpt, i.is_starred, i.lifecycle_status,
                    i.created_at_ms, i.updated_at_ms, s.tags_flat, s.content_md
             FROM items_fts_source s
             JOIN items i ON i.rowid = s.item_rowid
             WHERE i.lifecycle_status IN ({lc_placeholders})
-            """,
-            lifecycles,
-        ).fetchall()
+              AND {where_like}
+            ORDER BY i.updated_at_ms DESC
+            LIMIT ?
+        """
+        params = [*lifecycles, *like_params, FUZZY_CONTENT_CANDIDATE_LIMIT]
+        return self.conn.execute(sql, params).fetchall()
 
-        def evaluate(include_content: bool) -> list[dict[str, Any]]:
+    def _fuzzy_search(
+        self, terms: list[str], *, limit: int, lifecycles: tuple[str, ...]
+    ) -> list[dict[str, Any]]:
+        # If no term is eligible for fuzzy edit distance, exact routes already checked everything.
+        if not any(self._fuzzy_cap(t) > 0 for t in terms):
+            return []
+
+        deadline = time.monotonic() + FUZZY_TIME_BUDGET_S
+        lc_placeholders = ",".join("?" for _ in lifecycles)
+
+        def score_rows(rows: list[sqlite3.Row], *, include_content: bool) -> list[dict[str, Any]]:
             hits: list[dict[str, Any]] = []
-            for r in rows:
+            for idx, r in enumerate(rows):
+                if (idx & 15) == 0 and time.monotonic() >= deadline:
+                    break
                 d = dict(r)
                 fields: list[tuple[float, str]] = [
-                    (4.0, d.pop("tags_flat") or ""),
+                    (4.0, d.pop("tags_flat", "") or ""),
                     (3.5, d.get("title_override") or d.get("title") or ""),
                     (2.0, d.get("ai_summary") or ""),
                 ]
-                content = d.pop("content_md") or ""
+                content = d.pop("content_md", "") or ""
                 if include_content:
                     fields.append((1.0, content[:60000]))
                 total = 0.0
@@ -899,8 +1074,7 @@ class OmniKeepDB:
                     if found[1].lower() != term.lower():
                         matches[term] = found[1]
                 else:
-                    if d.get("ai_summary"):
-                        d["excerpt"] = d["ai_summary"]
+                    d["excerpt"] = _effective_excerpt(d.get("ai_summary"), d.get("excerpt"))
                     d["tags"] = self.get_tags(d["item_id"])
                     d["search_route"] = "fuzzy_typo"
                     d["score"] = total * (1.05 if d["is_starred"] else 1.0)
@@ -910,8 +1084,29 @@ class OmniKeepDB:
             hits.sort(key=lambda h: (h["score"], h["updated_at_ms"]), reverse=True)
             return hits[:limit]
 
-        # Metadata first (fast, highest signal); content scan only if needed.
-        return evaluate(include_content=False) or evaluate(include_content=True)
+        # Stage 1: Metadata-only scan (never loads content_md; bounded scan & time budget).
+        meta_rows = self.conn.execute(
+            f"""
+            SELECT i.item_id, i.title, i.title_override, i.canonical_url, i.domain,
+                   i.ai_summary, i.excerpt, i.is_starred, i.lifecycle_status,
+                   i.created_at_ms, i.updated_at_ms, s.tags_flat
+            FROM items_fts_source s
+            JOIN items i ON i.rowid = s.item_rowid
+            WHERE i.lifecycle_status IN ({lc_placeholders})
+            ORDER BY i.updated_at_ms DESC
+            LIMIT ?
+            """,
+            [*lifecycles, FUZZY_META_SCAN_LIMIT],
+        ).fetchall()
+        meta_hits = score_rows(meta_rows, include_content=False)
+        if meta_hits or time.monotonic() >= deadline:
+            return meta_hits
+
+        # Stage 2: SQL/FTS5-narrowed content scan (never loads full table content_md).
+        content_rows = self._query_fuzzy_content_candidates(terms, lifecycles=lifecycles)
+        if not content_rows or time.monotonic() >= deadline:
+            return []
+        return score_rows(content_rows, include_content=True)
 
     def resolve_item_id(self, item_id: str) -> str:
         row = self.conn.execute(

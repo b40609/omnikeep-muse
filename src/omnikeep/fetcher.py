@@ -10,8 +10,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from .extractor import html_to_markdown  # noqa: F401  (re-exported)
 from typing import Callable
+
+from .extractor import extract_html, html_to_markdown  # noqa: F401  (re-exported)
 
 TRACKING_PARAMS = {
     "fbclid", "gclid", "dclid", "igshid", "mc_cid", "mc_eid", "ref_src",
@@ -162,6 +163,8 @@ class FetchResult:
     fetch_status: str
     http_status: int
     bytes_recv: int
+    blocked_reason: str | None = None
+    parse_error: str | None = None
 
 
 def fetch_url(
@@ -234,10 +237,18 @@ def fetch_url(
                 text = data.decode("utf-8", errors="replace")
 
             ct_lower = (content_type or "").lower()
+            blocked_reason: str | None = None
+            parse_error: str | None = None
             if ct_lower in ("text/plain", "application/json"):
                 title, md = final_domain, text.strip()
+                fetch_status = "fetched" if md else "fetch_blocked"
             else:
-                title, md = html_to_markdown(text)
+                extracted = extract_html(text)
+                title = extracted.title
+                md = extracted.content_md
+                blocked_reason = extracted.blocked_reason
+                parse_error = extracted.parse_error
+                fetch_status = "fetched" if (md and extracted.body_found) else "fetch_blocked"
 
             return FetchResult(
                 canonical_url=final_canonical,
@@ -245,9 +256,11 @@ def fetch_url(
                 source_type=final_source_type,
                 title=title or final_domain,
                 content_md=md,
-                fetch_status="fetched" if md else "fetch_blocked",
+                fetch_status=fetch_status,
                 http_status=status,
                 bytes_recv=len(raw_data),
+                blocked_reason=blocked_reason,
+                parse_error=parse_error,
             )
     except (SSRFError, ValueError):
         raise

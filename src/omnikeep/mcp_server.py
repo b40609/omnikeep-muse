@@ -235,9 +235,12 @@ def handle_tool_call(db: OmniKeepDB, name: str, args: dict[str, Any]) -> dict[st
         return {"count": len(items), "items": items}
 
     if name == "omnikeep_submit_analysis":
+        item_id = str(args.get("item_id") or "").strip()
+        if not item_id:
+            raise ValueError("item_id is required for omnikeep_submit_analysis")
         ok = db.submit_analysis(
-            str(args["item_id"]),
-            summary=str(args["summary"]),
+            item_id,
+            summary=str(args.get("summary") or ""),
             key_points=args.get("key_points"),
             entities=args.get("entities"),
             action_hints=args.get("action_hints"),
