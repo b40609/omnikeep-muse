@@ -84,7 +84,7 @@ ok stats --json                         # Library overview (works as `ok --json 
 
 ---
 
-*This project was built by a team of Muses working in parallel — dividing design, implementation, review, verification, and release between them — commanded through **OmniMuse** by one human. OmniKit / OmniMuse — coming soon.*
+*This project was built by a team of Muses working in parallel — dividing design, implementation, review, verification, and release between them — commanded through **OmniMuse** by one human. No flagship model — orchestration over raw intelligence. OmniKit / OmniMuse — coming soon.*
 
 ## License
 
