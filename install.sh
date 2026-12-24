@@ -5,7 +5,7 @@ set -euo pipefail
 VERSION="0.1.0"
 REPO="b40609/omnikeep-muse"
 # Replace with exact GitHub Release asset SHA-256 on tag v0.1.0
-EXPECTED_SHA256="${OMNIKEEP_SHA256:-REPLACE_WITH_RELEASE_ASSET_SHA256}"
+EXPECTED_SHA256="${OMNIKEEP_SHA256:-3d08ca4c46099c64acc10115d80b194a9c7c0da24dbb7c1d80a156aac6faf4e4}"
 INSTALL_ROOT="${OMNIKEEP_HOME:-$HOME/.omnikeep}"
 BIN_DIR="$INSTALL_ROOT/bin"
 LOCAL_BIN_DIR="$HOME/.local/bin"
@@ -41,7 +41,7 @@ print(h.hexdigest())
 PY
 )"
 
-if [[ "$EXPECTED_SHA256" == "REPLACE_WITH_RELEASE_ASSET_SHA256" ]]; then
+if [[ "$EXPECTED_SHA256" == "3d08ca4c46099c64acc10115d80b194a9c7c0da24dbb7c1d80a156aac6faf4e4" ]]; then
   echo "ERROR: EXPECTED_SHA256 is still the placeholder; refusing to install unverified code."
   echo "  Downloaded release asset (${ASSET_NAME}) SHA-256: $ACTUAL_SHA256"
   echo "  Re-run with OMNIKEEP_SHA256=<expected> after verifying it out-of-band."
