@@ -82,7 +82,7 @@ Imports are deduplicated, bulk items are indexed without burning your AI budget,
 |---|---|---|
 | Your data | One SQLite file you own | Their servers, their shutdown schedule |
 | AI summaries | Your existing agent, $0 extra | Another subscription, another API key |
-| Search | FTS5 full-text, English + CJK (incl. 2-char Chinese) | Whatever the free tier allows |
+| Search | FTS5 full-text, English + CJK (incl. 2-char Chinese), typo-tolerant | Whatever the free tier allows |
 | Works offline | Yes | No |
 | If we disappear | It's a file. It keeps working. | Export deadline, good luck |
 
@@ -93,7 +93,7 @@ Everything is plain Python stdlib — zero dependencies to audit. `ok audit-net`
 ```bash
 ok add <url> --tags "ai,tools" --json     # fetch, extract, save
 ok add --title "..." --source note --note "..."   # save a note / screenshot text
-ok search "輝達 Blackwell" --json          # multi-word, CJK-aware full-text search
+ok search "輝達 Blackwell" --json          # multi-word, CJK-aware, typo-tolerant full-text search
 ok import <pocket.zip|bookmarks.html>     # bulk rescue
 ok dna --handle "@you"                    # Reading DNA card
 ok stats --json                           # library overview

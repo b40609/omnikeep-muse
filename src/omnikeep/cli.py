@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     s_add.add_argument("--no-fetch", action="store_true", help="Do not fetch URL content over network")
 
     # search
-    s_search = sub.add_parser("search", parents=[common], help="Search saved items (FTS5 trigram + LIKE AND)")
+    s_search = sub.add_parser("search", parents=[common], help="Search saved items (FTS5 trigram + LIKE AND + typo-tolerant fuzzy)")
     s_search.add_argument("query", help="Search keywords")
     s_search.add_argument("--limit", type=int, default=10)
     s_search.add_argument("--all", action="store_true", dest="include_archived", help="Include archived items")
@@ -180,7 +180,14 @@ def main(argv: list[str] | None = None) -> int:
                         tags=tags,
                         fetch_status="fetched",
                     )
-                _out({"item_id": item_id, "created": created}, as_json)
+                brief = db.item_brief(item_id) or {}
+                payload: dict[str, Any] = {"item_id": item_id, "created": created, **brief}
+                if brief.get("needs_analysis"):
+                    payload["next_step"] = (
+                        f"Save is NOT complete until analyzed: ok get {item_id} --json, "
+                        f'then ok analyze {item_id} --summary "..." --points "p1|p2|p3" --tags "t1,t2"'
+                    )
+                _out(payload, as_json)
                 return 0
 
             if args.cmd == "search":

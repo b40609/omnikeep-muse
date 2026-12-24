@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
@@ -50,6 +51,52 @@ def count_words(text: str) -> int:
 
 def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+_EXCERPT_SKIP_RE = re.compile(
+    r"^(skip to (main )?content|navigation menu|sign in|sign up|log in|"
+    r"subscribe|advertisement|cookie|menu|search)\b",
+    re.IGNORECASE,
+)
+
+
+def make_excerpt(content_md: str, limit: int = 400) -> str:
+    """First meaningful prose of the content — never nav chrome or a heading.
+
+    Used only until analysis lands; afterwards the AI summary is the excerpt.
+    """
+    if not content_md:
+        return ""
+    parts: list[str] = []
+    in_fence = False
+    for raw_line in content_md.splitlines():
+        line = raw_line.strip()
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or not line:
+            continue
+        if line.startswith("#") or line.startswith("|") or line.startswith("!["):
+            continue
+        line = re.sub(r"^[-*>]\s+", "", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
+        line = line.replace("`", "").strip()
+        if len(line) < 25 or _EXCERPT_SKIP_RE.match(line):
+            continue
+        parts.append(line)
+        if sum(len(p) for p in parts) >= limit:
+            break
+    text = " ".join(parts).strip()
+    if not text:
+        text = " ".join(content_md.split())[:limit]
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    for sep in ("。", ". ", "！", "？", "; ", "；"):
+        idx = cut.rfind(sep)
+        if idx >= limit * 0.5:
+            return cut[: idx + len(sep)].strip()
+    return cut.rsplit(" ", 1)[0].strip() + "…"
 
 
 def default_home() -> Path:
@@ -355,13 +402,13 @@ class OmniKeepDB:
                     )
 
                     if should_update_content:
-                        excerpt = content_md[:400].strip()
+                        excerpt = make_excerpt(content_md)
                         self.conn.execute(
                             """
                             UPDATE items SET
                                 title = CASE WHEN ? != '' THEN ? ELSE title END,
                                 content_md = ?,
-                                excerpt = ?,
+                                excerpt = CASE WHEN ai_summary != '' THEN ai_summary ELSE ? END,
                                 word_count = ?,
                                 content_sha256 = ?,
                                 fetch_status = ?,
@@ -410,7 +457,7 @@ class OmniKeepDB:
                     return item_id, False
 
             item_id = client_item_id or new_item_id()
-            excerpt = content_md[:400].strip() if content_md else ""
+            excerpt = make_excerpt(content_md)
             content_sha = hashlib.sha256(content_md.encode("utf-8")).hexdigest() if content_md else None
             rev = self._next_rev()
 
@@ -517,13 +564,35 @@ class OmniKeepDB:
         tags: list[str] | None = None,
         model_tag: str = "agent-native",
     ) -> bool:
+        """Write analysis back. A save is not complete until this lands.
+
+        Quality gate: summary, at least one key point, and at least one tag
+        (new or already on the item) are required — a summary-only write-back
+        is exactly how v0.1 ended up showing raw page chrome as excerpts.
+        On success the excerpt becomes the summary.
+        """
+        summary = (summary or "").strip()
+        points = [str(x).strip() for x in (key_points or []) if str(x).strip()]
+        clean_tags = [t for t in (tags or []) if normalize_tag(str(t))]
+        if not summary:
+            raise ValueError("analysis gate: summary is required")
+        if not points:
+            raise ValueError("analysis gate: at least one key point is required (--points)")
         item_id = self.resolve_item_id(item_id)
         ts = now_ms()
         with self.transaction():
-            cur = self.conn.execute(
+            exists = self.conn.execute(
+                "SELECT 1 FROM items WHERE item_id = ?", (item_id,)
+            ).fetchone()
+            if not exists:
+                return False
+            if not clean_tags and not self.get_tags(item_id):
+                raise ValueError("analysis gate: at least one tag is required (--tags)")
+            self.conn.execute(
                 """
                 UPDATE items SET
                     ai_summary = ?,
+                    excerpt = ?,
                     ai_key_points_json = ?,
                     ai_entities_json = ?,
                     ai_action_hints_json = ?,
@@ -536,7 +605,8 @@ class OmniKeepDB:
                 """,
                 (
                     summary,
-                    json.dumps(key_points or [], ensure_ascii=False),
+                    summary[:400],
+                    json.dumps(points, ensure_ascii=False),
                     json.dumps(entities or [], ensure_ascii=False),
                     json.dumps(action_hints or [], ensure_ascii=False),
                     model_tag,
@@ -546,12 +616,23 @@ class OmniKeepDB:
                     item_id,
                 ),
             )
-            if cur.rowcount == 0:
-                return False
-            if tags:
-                self._upsert_tags_in_tx(item_id, tags, ts)
+            if clean_tags:
+                self._upsert_tags_in_tx(item_id, clean_tags, ts)
             self._rebuild_fts(item_id)
             return True
+
+    def item_brief(self, item_id: str) -> dict[str, Any] | None:
+        """Small status dict for save responses (analysis gate visibility)."""
+        item_id = self.resolve_item_id(item_id)
+        row = self.conn.execute(
+            "SELECT item_id, title, analysis_status, fetch_status FROM items WHERE item_id = ?",
+            (item_id,),
+        ).fetchone()
+        if not row:
+            return None
+        brief = dict(row)
+        brief["needs_analysis"] = brief["analysis_status"] == "pending_analysis"
+        return brief
 
     def set_lifecycle(self, item_id: str, status: str) -> bool:
         if status not in ("active", "archived", "tombstone"):
@@ -584,6 +665,8 @@ class OmniKeepDB:
         if not row:
             return None
         d = dict(row)
+        if d.get("ai_summary"):
+            d["excerpt"] = d["ai_summary"]
         d["tags"] = self.get_tags(item_id)
         d["ai_key_points"] = json.loads(d.pop("ai_key_points_json"))
         d["ai_entities"] = json.loads(d.pop("ai_entities_json"))
@@ -628,6 +711,8 @@ class OmniKeepDB:
         out = []
         for r in rows:
             item = dict(r)
+            if item.get("ai_summary"):
+                item["excerpt"] = item["ai_summary"]
             item["tags"] = self.get_tags(item["item_id"])
             out.append(item)
         return out
@@ -694,16 +779,139 @@ class OmniKeepDB:
         """
         params = [*score_params, *lifecycles, *where_params, limit]
         rows = self.conn.execute(sql_like, params).fetchall()
-        return self._hydrate_search_rows(rows, route="like_short_fallback")
+        if rows:
+            return self._hydrate_search_rows(rows, route="like_short_fallback")
+
+        # Route 3: typo-tolerant fuzzy match (Astrix -> Astryx). Only runs
+        # when exact routes found nothing, so exact ranking never changes.
+        return self._fuzzy_search(terms, limit=limit, lifecycles=lifecycles)
 
     def _hydrate_search_rows(self, rows: list[sqlite3.Row], *, route: str) -> list[dict[str, Any]]:
         results = []
         for r in rows:
             d = dict(r)
+            if d.get("ai_summary"):
+                d["excerpt"] = d["ai_summary"]
             d["tags"] = self.get_tags(d["item_id"])
             d["search_route"] = route
             results.append(d)
         return results
+
+    # -- typo-tolerant search -------------------------------------------------
+    @staticmethod
+    def _edit_distance(a: str, b: str, cap: int) -> int:
+        """Levenshtein distance, early-exiting above ``cap`` (returns cap+1)."""
+        if abs(len(a) - len(b)) > cap:
+            return cap + 1
+        prev = list(range(len(b) + 1))
+        for i, ca in enumerate(a, 1):
+            cur = [i]
+            row_min = i
+            for j, cb in enumerate(b, 1):
+                cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+                row_min = min(row_min, cur[-1])
+            if row_min > cap:
+                return cap + 1
+            prev = cur
+        return prev[-1]
+
+    @classmethod
+    def _term_fuzzy_match(
+        cls, term: str, fields: list[tuple[float, str]]
+    ) -> tuple[float, str] | None:
+        """Best (score, matched_text) for one query term across weighted fields."""
+        term_l = term.lower()
+        best: tuple[float, str] | None = None
+        for weight, text in fields:
+            if not text:
+                continue
+            if term_l in text.lower():
+                cand = (weight, term)
+                if best is None or cand[0] > best[0]:
+                    best = cand
+                continue
+            if len(term) < 4:
+                continue
+            cap = 1 if len(term) <= 6 else 2
+            if _CJK_RE.search(term):
+                compact = re.sub(r"[\s\W_]+", "", text[:20000], flags=re.UNICODE)
+                windows = {
+                    compact[i : i + n]
+                    for n in (len(term) - 1, len(term), len(term) + 1)
+                    if n >= 2
+                    for i in range(0, max(0, len(compact) - n + 1))
+                }
+                candidates = windows
+            else:
+                tokens = set(re.findall(r"[a-z0-9][a-z0-9_-]*", text.lower()))
+                candidates = tokens | {
+                    part for tok in tokens for part in re.split(r"[-_]", tok) if part
+                }
+            for cand_text in candidates:
+                if abs(len(cand_text) - len(term)) > cap:
+                    continue
+                dist = cls._edit_distance(term_l, cand_text.lower(), cap)
+                if dist > cap:
+                    continue
+                ratio = difflib.SequenceMatcher(None, term_l, cand_text.lower()).ratio()
+                if ratio < 0.7:
+                    continue
+                score = weight * (1.0 - dist / (len(term) + 1))
+                if best is None or score > best[0]:
+                    best = (score, cand_text)
+        return best
+
+    def _fuzzy_search(
+        self, terms: list[str], *, limit: int, lifecycles: tuple[str, ...]
+    ) -> list[dict[str, Any]]:
+        lc_placeholders = ",".join("?" for _ in lifecycles)
+        rows = self.conn.execute(
+            f"""
+            SELECT i.item_id, i.title, i.title_override, i.canonical_url, i.domain,
+                   i.ai_summary, i.excerpt, i.is_starred, i.lifecycle_status,
+                   i.created_at_ms, i.updated_at_ms, s.tags_flat, s.content_md
+            FROM items_fts_source s
+            JOIN items i ON i.rowid = s.item_rowid
+            WHERE i.lifecycle_status IN ({lc_placeholders})
+            """,
+            lifecycles,
+        ).fetchall()
+
+        def evaluate(include_content: bool) -> list[dict[str, Any]]:
+            hits: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                fields: list[tuple[float, str]] = [
+                    (4.0, d.pop("tags_flat") or ""),
+                    (3.5, d.get("title_override") or d.get("title") or ""),
+                    (2.0, d.get("ai_summary") or ""),
+                ]
+                content = d.pop("content_md") or ""
+                if include_content:
+                    fields.append((1.0, content[:60000]))
+                total = 0.0
+                matches: dict[str, str] = {}
+                for term in terms:
+                    found = self._term_fuzzy_match(term, fields)
+                    if found is None:
+                        break
+                    total += found[0]
+                    if found[1].lower() != term.lower():
+                        matches[term] = found[1]
+                else:
+                    if d.get("ai_summary"):
+                        d["excerpt"] = d["ai_summary"]
+                    d["tags"] = self.get_tags(d["item_id"])
+                    d["search_route"] = "fuzzy_typo"
+                    d["score"] = total * (1.05 if d["is_starred"] else 1.0)
+                    if matches:
+                        d["fuzzy_matches"] = matches
+                    hits.append(d)
+            hits.sort(key=lambda h: (h["score"], h["updated_at_ms"]), reverse=True)
+            return hits[:limit]
+
+        # Metadata first (fast, highest signal); content scan only if needed.
+        return evaluate(include_content=False) or evaluate(include_content=True)
 
     def resolve_item_id(self, item_id: str) -> str:
         row = self.conn.execute(

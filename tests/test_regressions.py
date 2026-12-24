@@ -526,7 +526,7 @@ class TestV01Regressions(unittest.TestCase):
         self.assertIn("io.github.b40609/omnikeep-muse", readme)
         self.assertIn("Cursor", readme)
         self.assertIn("Codex", readme)
-        self.assertIn("## Universal MCP", readme)
+        self.assertIn("Pre-Action Recall", readme)
         self.assertTrue((REPO_ROOT / "LICENSE").exists())
         self.assertTrue((REPO_ROOT / ".github" / "workflows" / "ci.yml").exists())
 

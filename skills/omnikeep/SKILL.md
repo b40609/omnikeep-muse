@@ -8,20 +8,21 @@ description: Local-first second brain for Meta Muse. Save links, notes, screensh
 You manage the user's private, local-first second brain via the daemonless CLI `~/.omnikeep/bin/ok` (or `ok` on `PATH` via `~/.local/bin/ok`). All data stays in `~/.omnikeep/data/omnikeep.db` (SQLite WAL + FTS5 trigram + 2-char CJK LIKE fallback). Never modify `AGENTS.md`.
 
 ## 1. Pre-Action Recall (Mandatory Habit)
-BEFORE doing any of the following, run `ok search "<keyword>" --limit 5 --json` (try 1–2 core keywords, including 2-char Chinese terms or multi-word queries):
+BEFORE doing any of the following, run `ok search "<keyword>" --limit 5 --json` (try 1–2 core keywords, including 2-char Chinese terms or multi-word queries; search is typo-tolerant, so a near-miss spelling still recalls):
 - Researching a topic, product, tool, paper, or destination
 - Writing a plan, architecture, proposal, or buying comparison
 - Answering "what did I read/save about X?" or giving tailored recommendations
 
 If relevant saved items exist, cite their title/summary naturally in your response so the user feels their second brain actively working for them. If nothing matches, proceed normally without mentioning empty searches.
 
-## 2. Saving & Lazy Analysis
+## 2. Saving & Mandatory Analysis (quality gate)
 - **URL or link shared by user**:
   1. Run `ok add "<url>" --tags "<inferred_tags>" --json`.
   2. Read the fetched content via `ok get <item_id> --json`.
   3. **Daily AI budget guard**: Do NOT auto-analyze more than **25 items/day** or bulk-imported items (`analysis_status = indexed_only`) unless the user explicitly asks.
-  4. For single/interactive saves, write back a concise summary + 3 key points + 3–5 tags + optional action hint:
+  4. **A save is NOT complete until analyzed.** The `ok add` response says `needs_analysis: true` while this step is owed — never report "saved" to the user before it clears. Write back a concise summary + 3 key points + 3–5 tags + optional action hint (the CLI enforces summary + ≥1 key point + ≥1 tag):
      `ok analyze <item_id> --summary "..." --points "p1|p2|p3" --entities "e1,e2" --tags "t1,t2" --model muse-native`
+     The summary becomes the item's excerpt everywhere (search/list), so write it for a human skimming cards, not as a keyword dump.
 - **Screenshots & Images (Native Muse Vision — No Local OCR)**:
   When the user drops a screenshot (tweet, receipt, slide, IG post, book page) to save:
   1. Use your native vision to extract the key text, title, author/source, and URL (if visible).

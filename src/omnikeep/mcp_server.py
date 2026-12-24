@@ -30,7 +30,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "omnikeep_search",
         "description": (
-            "Search the user's local OmniKeep second brain using FTS5 trigram + multi-term AND LIKE fallback. "
+            "Search the user's local OmniKeep second brain using FTS5 trigram + multi-term AND LIKE + typo-tolerant fuzzy fallback. "
             "Use this BEFORE researching, planning, or writing recommendations (Pre-Action Recall)."
         ),
         "inputSchema": {
@@ -45,7 +45,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "omnikeep_save",
-        "description": "Save a URL or plain-text note into the local OmniKeep database with optional tags.",
+        "description": "Save a URL or plain-text note into the local OmniKeep database with optional tags. A save is NOT complete until omnikeep_submit_analysis writes back summary + key points + tags; the response says needs_analysis when that step is still owed.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -91,7 +91,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "omnikeep_submit_analysis",
-        "description": "Write structured AI summary, key points, entities, action hints, and tags back to an item.",
+        "description": "Write structured AI summary, key points, entities, action hints, and tags back to an item. Required to complete every save: summary, at least one key point, and at least one tag are enforced.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -103,7 +103,7 @@ TOOLS: list[dict[str, Any]] = [
                 "tags": {"type": "array", "items": {"type": "string"}},
                 "model_tag": {"type": "string", "default": "mcp-client"},
             },
-            "required": ["item_id", "summary"],
+            "required": ["item_id", "summary", "key_points"],
         },
     },
     {
@@ -193,7 +193,14 @@ def handle_tool_call(db: OmniKeepDB, name: str, args: dict[str, Any]) -> dict[st
                 tags=tags,
                 fetch_status="fetched",
             )
-        return {"item_id": item_id, "created": created}
+        brief = db.item_brief(item_id) or {}
+        result: dict[str, Any] = {"item_id": item_id, "created": created, **brief}
+        if brief.get("needs_analysis"):
+            result["next_step"] = (
+                "Save is NOT complete: read it with omnikeep_get, then call "
+                "omnikeep_submit_analysis with summary + key_points + tags."
+            )
+        return result
 
     if name == "omnikeep_get":
         item = db.get_item(str(args["item_id"]))

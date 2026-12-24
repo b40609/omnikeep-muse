@@ -5,13 +5,12 @@ from __future__ import annotations
 import gzip
 import io
 import ipaddress
-import re
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from html.parser import HTMLParser
+from .extractor import html_to_markdown  # noqa: F401  (re-exported)
 from typing import Callable
 
 TRACKING_PARAMS = {
@@ -144,66 +143,6 @@ def detect_source_type(domain: str, url: str) -> str:
     if urllib.parse.urlsplit(url).path.lower().endswith(".pdf"):
         return "pdf"
     return "web"
-
-
-class _SimpleHTMLToMarkdown(HTMLParser):
-    """Minimal, zero-dependency HTML-to-Markdown extractor."""
-
-    SKIP_TAGS = {"script", "style", "noscript", "svg", "nav", "footer", "aside"}
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._skip_depth = 0
-        self._in_title = False
-        self.title_parts: list[str] = []
-        self.chunks: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        t = tag.lower()
-        if t in self.SKIP_TAGS:
-            self._skip_depth += 1
-            return
-        if self._skip_depth > 0:
-            return
-        if t == "title":
-            self._in_title = True
-        elif t in ("h1", "h2", "h3"):
-            self.chunks.append("\n\n" + "#" * int(t[1]) + " ")
-        elif t in ("p", "div", "section", "article", "br"):
-            self.chunks.append("\n")
-        elif t == "li":
-            self.chunks.append("\n- ")
-
-    def handle_endtag(self, tag: str) -> None:
-        t = tag.lower()
-        if t in self.SKIP_TAGS and self._skip_depth > 0:
-            self._skip_depth -= 1
-            return
-        if t == "title":
-            self._in_title = False
-        elif t in ("h1", "h2", "h3", "p"):
-            self.chunks.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if self._skip_depth > 0:
-            return
-        if self._in_title:
-            self.title_parts.append(data)
-        else:
-            self.chunks.append(data)
-
-    def result(self) -> tuple[str, str]:
-        title = " ".join("".join(self.title_parts).split()).strip()
-        raw = "".join(self.chunks)
-        lines = [line.strip() for line in raw.splitlines()]
-        compact = re.sub(r"\n{3,}", "\n\n", "\n".join(line for line in lines if line))
-        return title, compact.strip()
-
-
-def html_to_markdown(html_text: str) -> tuple[str, str]:
-    parser = _SimpleHTMLToMarkdown()
-    parser.feed(html_text)
-    return parser.result()
 
 
 def _is_allowed_content_type(content_type: str) -> bool:
