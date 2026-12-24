@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.b40609/omnikeep-muse",
+  "description": "Local-first SQLite FTS5 second brain & bookmark knowledge base with Pre-Action Recall.",
+  "repository": {
+    "url": "https://github.com/b40609/omnikeep-muse",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "omnikeep-muse",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OMNIKEEP_HOME",
+          "description": "Directory for SQLite database and exports (default: ~/.omnikeep)",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

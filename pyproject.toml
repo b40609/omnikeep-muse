@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omnikeep-muse"
+version = "0.1.0"
+description = "Local-first, zero-server second brain CLI + universal stdio MCP for Meta Muse, Claude Code, Cursor, and Codex."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "OmniKeep Contributors" }]
+keywords = ["second-brain", "mcp", "sqlite", "fts5", "muse", "bookmarks", "local-first"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+ok = "omnikeep.cli:main"
+omnikeep = "omnikeep.cli:main"
+omnikeep-muse = "omnikeep.cli:main"
+omnikeep-mcp = "omnikeep.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
