@@ -1,86 +1,110 @@
 # OmniKeep for Muse
 
-**Your zero-server, local-first second brain — built for Meta Muse, Claude Code, Cursor, and Codex.**
-
-> One SQLite file on your machine. Zero Docker. Zero API keys. Zero cloud lock-in.  
-> Full-text CJK + English search, Pocket/Bookmarks import with a shareable **Reading DNA** card (SVG + PNG-downloadable HTML), and a universal **stdio MCP** server that works day-1 across every AI coding & personal agent.
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#license)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](#why-omnikeep)
-[![Zero Core Dependencies](https://img.shields.io/badge/Core%20Deps-0%20(Stdlib)-10b981.svg)](#why-omnikeep)
-[![MCP Registry](https://img.shields.io/badge/MCP-stdio%20Ready-8b5cf6.svg)](#universal-mcp)
+**Your AI agent forgets everything you read. OmniKeep fixes that.**
 
 <!-- mcp-name: io.github.b40609/omnikeep-muse -->
 
----
+Pocket shut down. Your bookmarks are a graveyard you never search. And every time you ask your AI agent to research something, it starts from zero — even though you saved the perfect article three months ago.
 
-## Why OmniKeep?
+OmniKeep is a second brain that lives in **one SQLite file on your own machine** and plugs straight into the agent you already use. Save links, notes, and screenshots by just telling your agent. Before it researches or plans anything, it searches your library first and cites what *you* already saved.
 
-- **You own the database** — Everything lives in `~/.omnikeep/data/omnikeep.db` (SQLite WAL + FTS5 `trigram` + 2-char CJK `LIKE` fallback). No SaaS can shut down and hold your bookmarks hostage (RIP Pocket, July 2025).
-- **Zero extra AI bills** — Your existing agent (Muse, Claude Code, Cursor, Codex) reads, summarizes, tags, and recalls your library natively. No OpenAI/Anthropic API keys required.
-- **Pre-Action Recall** — Built-in `SKILL.md` teaches your agent to search your saved knowledge *before* researching, planning, or recommending anything.
-- **Auditable by design** — Pure Python stdlib core, SHA-256 pinned `install.sh`, SSRF protection (Muse Sentinel Fake-IP compatible), and `ok audit-net` to inspect every outbound domain and request count.
+No server. No account. No API keys. No subscription. Nothing to shut down on you.
 
-## 10-Second Quickstart
+## Install
 
-**In Meta Muse** (paste into chat):
-> Install OmniKeep for Muse from `https://github.com/b40609/omnikeep-muse` using `install.sh`, verify `ok stats --json`, and import my Pocket/bookmarks file if I attach one.
+**Using Meta Muse?** Paste this into your chat — that's the whole installation:
 
-**Try locally with the bundled sample**:
+> Install OmniKeep for Muse: run `curl -fsSL https://raw.githubusercontent.com/b40609/omnikeep-muse/main/install.sh | bash`, then verify with `ok stats --json` and tell me the result.
+
+**Using Claude Code, Cursor, or Codex?** One line, nothing to install:
+
 ```bash
-pip install -e .
-ok import examples/sample_pocket.csv --json
-ok search "輝達 Blackwell" --json
-ok dna --handle "@yourname" --json
+claude mcp add omnikeep -- uvx omnikeep-muse mcp   # Claude Code
 ```
 
-## Universal MCP
+<details>
+<summary>Cursor / Codex config</summary>
 
-`omnikeep-muse` exposes a zero-dependency stdio JSON-RPC 2.0 MCP server (`mcp-name: io.github.b40609/omnikeep-muse`).
+Cursor (`.cursor/mcp.json`):
 
-**Claude Code**:
-```bash
-claude mcp add omnikeep -- uvx omnikeep-muse mcp
-```
-
-**Cursor** (`.cursor/mcp.json` or `~/.cursor/mcp.json`):
 ```json
 {
   "mcpServers": {
-    "omnikeep": {
-      "command": "uvx",
-      "args": ["omnikeep-muse", "mcp"]
-    }
+    "omnikeep": { "command": "uvx", "args": ["omnikeep-muse", "mcp"] }
   }
 }
 ```
 
-**Codex** (`~/.codex/config.toml`):
+Codex (`~/.codex/config.toml`):
+
 ```toml
 [mcp_servers.omnikeep]
 command = "uvx"
 args = ["omnikeep-muse", "mcp"]
 ```
 
-**Local CLI**:
-```bash
-ok mcp
-```
+</details>
 
-## Rescuing Your Pocket or Browser Bookmarks
+**Just want the CLI?**
 
 ```bash
-ok import ~/Downloads/pocket.zip        # Supports Pocket .zip/.csv/ril_export.html & Chrome/Safari/Firefox HTML
-ok dna --handle "@yourname"             # Generates ~/.omnikeep/exports/reading-dna.svg and reading-dna.html (PNG export)
+pip install omnikeep-muse
+ok --help
 ```
 
-## Health & Network Audit
+## What it feels like
+
+```text
+You:    save this https://www.sqlite.org/fts5.html
+Muse:   Saved. Tagged sqlite, search, systems. Summary written back to your library.
+
+You:    I'm designing full-text search for a side project. Any ideas?
+Muse:   Before I research: you saved the official FTS5 guide and a local-first
+        architecture piece last month. Based on those two...
+```
+
+That second reply is **Pre-Action Recall**: the bundled `SKILL.md` teaches your agent to check your library before it researches, plans, or recommends. Your reading starts compounding instead of rotting.
+
+## Rescue your Pocket / bookmarks
 
 ```bash
-ok doctor --json                        # SQLite integrity_check + FTS5 integrity-check + library stats
-ok audit-net --hours 24 --json          # Outbound domains, request counts, and received bytes
-ok stats --json                         # Library overview (works as `ok --json stats` too)
+ok import ~/Downloads/pocket.zip     # Pocket .zip/.csv/.html, Chrome/Safari/Firefox bookmarks
+ok dna --handle "@yourname"          # generates a shareable Reading DNA card
 ```
+
+![Reading DNA card](docs/reading-dna.svg)
+
+Imports are deduplicated, bulk items are indexed without burning your AI budget, and the DNA card tells you what kind of reader you actually are (SVG + one-click PNG export).
+
+## Why local-first
+
+| | OmniKeep | Pocket / cloud read-later |
+|---|---|---|
+| Your data | One SQLite file you own | Their servers, their shutdown schedule |
+| AI summaries | Your existing agent, $0 extra | Another subscription, another API key |
+| Search | FTS5 full-text, English + CJK (incl. 2-char Chinese) | Whatever the free tier allows |
+| Works offline | Yes | No |
+| If we disappear | It's a file. It keeps working. | Export deadline, good luck |
+
+Everything is plain Python stdlib — zero dependencies to audit. `ok audit-net` shows every outbound domain the tool has ever contacted, so "local-first" is something you can verify, not a promise.
+
+## Commands
+
+```bash
+ok add <url> --tags "ai,tools" --json     # fetch, extract, save
+ok add --title "..." --source note --note "..."   # save a note / screenshot text
+ok search "輝達 Blackwell" --json          # multi-word, CJK-aware full-text search
+ok import <pocket.zip|bookmarks.html>     # bulk rescue
+ok dna --handle "@you"                    # Reading DNA card
+ok stats --json                           # library overview
+ok doctor --json                          # integrity checks (SQLite + FTS5)
+ok audit-net --hours 24 --json            # prove nothing phones home
+ok mcp                                    # stdio MCP server (8 tools)
+```
+
+## Requirements
+
+Python 3.11+. That's it. The installer is SHA-256 pinned to the GitHub release asset and refuses to install anything that doesn't match.
 
 ---
 

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" rx="28" fill="url(#bgGrad)"/>
+  <rect x="28" y="28" width="1144" height="574" rx="20" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <text x="72" y="88" fill="#38bdf8" font-size="18" font-weight="700" letter-spacing="2" font-family="ui-sans-serif, system-ui, sans-serif">OMNIKEEP READING DNA · 2024</text>
+  <text x="72" y="148" fill="#f8fafc" font-size="44" font-weight="800" font-family="ui-sans-serif, system-ui, sans-serif">Relentless Finisher</text>
+  <text x="72" y="186" fill="#94a3b8" font-size="20" font-family="ui-sans-serif, system-ui, sans-serif">Actually reads and distills what gets saved. — @b40609</text>
+
+  <rect x="72" y="216" width="240" height="72" rx="14" fill="#0f172a" stroke="#1e293b"/>
+  <text x="92" y="246" fill="#64748b" font-size="14" font-family="ui-sans-serif, system-ui, sans-serif">SAVED ITEMS</text>
+  <text x="92" y="276" fill="#f8fafc" font-size="28" font-weight="700" font-family="ui-monospace, monospace">5</text>
+
+  <rect x="336" y="216" width="240" height="72" rx="14" fill="#0f172a" stroke="#1e293b"/>
+  <text x="356" y="246" fill="#64748b" font-size="14" font-family="ui-sans-serif, system-ui, sans-serif">ARCHIVED / FINISHED</text>
+  <text x="356" y="276" fill="#38bdf8" font-size="28" font-weight="700" font-family="ui-monospace, monospace">60%</text>
+
+  <rect x="600" y="216" width="240" height="72" rx="14" fill="#0f172a" stroke="#1e293b"/>
+  <text x="620" y="246" fill="#64748b" font-size="14" font-family="ui-sans-serif, system-ui, sans-serif">ACTIVE QUEUE</text>
+  <text x="620" y="276" fill="#a78bfa" font-size="28" font-weight="700" font-family="ui-monospace, monospace">2</text>
+
+  <text x="72" y="308" fill="#64748b" font-size="14" font-weight="700" letter-spacing="1.5" font-family="ui-sans-serif, system-ui, sans-serif">TOP SOURCES</text>
+  <text x="72" y="330" fill="#cbd5e1" font-size="18" font-family="ui-sans-serif, system-ui, sans-serif">docs.python.org</text><rect x="330" y="314" width="360" height="20" rx="10" fill="#1e293b"/><rect x="330" y="314" width="360" height="20" rx="10" fill="url(#barGrad)"/><text x="706" y="330" fill="#94a3b8" font-size="16" font-family="ui-monospace, monospace">1</text><text x="72" y="376" fill="#cbd5e1" font-size="18" font-family="ui-sans-serif, system-ui, sans-serif">example.com</text><rect x="330" y="360" width="360" height="20" rx="10" fill="#1e293b"/><rect x="330" y="360" width="360" height="20" rx="10" fill="url(#barGrad)"/><text x="706" y="376" fill="#94a3b8" font-size="16" font-family="ui-monospace, monospace">1</text><text x="72" y="422" fill="#cbd5e1" font-size="18" font-family="ui-sans-serif, system-ui, sans-serif">modelcontextprotocol.io</text><rect x="330" y="406" width="360" height="20" rx="10" fill="#1e293b"/><rect x="330" y="406" width="360" height="20" rx="10" fill="url(#barGrad)"/><text x="706" y="422" fill="#94a3b8" font-size="16" font-family="ui-monospace, monospace">1</text><text x="72" y="468" fill="#cbd5e1" font-size="18" font-family="ui-sans-serif, system-ui, sans-serif">www.inkandswitch.com</text><rect x="330" y="452" width="360" height="20" rx="10" fill="#1e293b"/><rect x="330" y="452" width="360" height="20" rx="10" fill="url(#barGrad)"/><text x="706" y="468" fill="#94a3b8" font-size="16" font-family="ui-monospace, monospace">1</text><text x="72" y="514" fill="#cbd5e1" font-size="18" font-family="ui-sans-serif, system-ui, sans-serif">www.sqlite.org</text><rect x="330" y="498" width="360" height="20" rx="10" fill="#1e293b"/><rect x="330" y="498" width="360" height="20" rx="10" fill="url(#barGrad)"/><text x="706" y="514" fill="#94a3b8" font-size="16" font-family="ui-monospace, monospace">1</text>
+
+  <text x="780" y="308" fill="#64748b" font-size="14" font-weight="700" letter-spacing="1.5" font-family="ui-sans-serif, system-ui, sans-serif">TOP TOPICS</text>
+  <rect x="780" y="308" width="96" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="330" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#ai · 2</text><rect x="780" y="354" width="123" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="376" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#agent · 1</text><rect x="780" y="400" width="189" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="422" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#architecture · 1</text><rect x="780" y="446" width="151" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="468" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#database · 1</text><rect x="780" y="492" width="104" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="514" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#gpu · 1</text><rect x="780" y="538" width="180" height="34" rx="17" fill="#1e293b" stroke="#334155"/><text x="794" y="560" fill="#e2e8f0" font-size="16" font-family="ui-sans-serif, system-ui, sans-serif">#local-first · 1</text>
+
+  <text x="72" y="578" fill="#475569" font-size="15" font-family="ui-monospace, monospace">100% Local SQLite · Zero Cloud Lock-in · github.com/b40609/omnikeep-muse</text>
+</svg>
