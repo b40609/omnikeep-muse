@@ -6,12 +6,12 @@
     "url": "https://github.com/b40609/omnikeep-muse",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0rc1",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "omnikeep-muse",
-      "version": "0.1.0",
+      "version": "0.2.0rc1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

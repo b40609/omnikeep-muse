@@ -17,8 +17,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from omnikeep.cli import main as cli_main
 from omnikeep.db import OmniKeepDB, count_words
@@ -26,6 +25,8 @@ from omnikeep.dna import _display_width, _pick_archetype, _truncate_display, exp
 from omnikeep.fetcher import SSRFError, assert_ssrf_safe, canonicalize_url, fetch_url
 from omnikeep.importer import MAX_ZIP_UNCOMPRESSED_BYTES, import_file, parse_bookmarks_html_text
 from omnikeep.mcp_server import handle_rpc_message, serve_stdio
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 class _LocalTestServer:
@@ -364,6 +365,27 @@ class TestV01Regressions(unittest.TestCase):
         self.assertEqual(recs["https://example.com/tail"], [])
 
     # -- 5. MCP server fixes --
+
+    def test_mcp_tool_errors(self) -> None:
+        request = {"method": "tools/call", "id": 7, "params": {"name": "omnikeep_get"}}
+        missing = handle_rpc_message(self.db, request)
+        assert missing is not None
+        self.assertTrue(missing["result"]["isError"])
+        self.assertIn("item_id", missing["result"]["content"][0]["text"])
+
+        request["params"] = {"name": "omnikeep_stats"}
+        with mock.patch.object(self.db, "stats", side_effect=sqlite3.OperationalError("private path")):
+            with self.assertLogs("omnikeep.mcp_server", level="ERROR") as logs:
+                failed = handle_rpc_message(self.db, request)
+        assert failed is not None
+        self.assertEqual(failed["id"], 7)
+        self.assertTrue(failed["result"]["isError"])
+        self.assertIn("OperationalError", logs.output[0])
+        self.assertNotIn("private path", str(failed) + str(logs.output))
+
+        with mock.patch.object(self.db, "stats", side_effect=RuntimeError("unexpected bug")):
+            with self.assertRaises(RuntimeError):
+                handle_rpc_message(self.db, request)
 
     def test_mcp_protocol_negotiation_nondict_limits_status_truncate_archive_delete_source(self) -> None:
         # Protocol negotiation

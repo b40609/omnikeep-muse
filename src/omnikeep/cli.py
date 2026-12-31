@@ -1,4 +1,4 @@
-"""Daemonless CLI (`ok` / `omnikeep` / `omnikeep-muse`) for OmniKeep v0.1."""
+"""Daemonless CLI (`ok` / `omnikeep` / `omnikeep-muse`) for OmniKeep."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="OmniKeep — Local-first second brain CLI",
         parents=[common],
     )
-    p.add_argument("--version", action="version", version=f"omnikeep-muse {__version__}")
+    p.add_argument("--version", action="version", version=f"omnikeep {__version__}")
 
     sub = p.add_subparsers(dest="cmd", required=True)
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=OmniKeep saved-link capture
+ConditionPathExists=%h/.omnikeep-vm/READY
+
+[Service]
+Type=simple
+ExecStart=%h/.omnikeep-cli/omnikeep capture-worker
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

@@ -1,0 +1,9 @@
+[Unit]
+Description=Refill authorized OmniKeep subscriptions
+
+[Service]
+Type=oneshot
+ExecStart=%h/.omnikeep-cli/omnikeep refill
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=3min

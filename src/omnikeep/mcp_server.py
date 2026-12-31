@@ -1,11 +1,13 @@
 """Universal stdio JSON-RPC 2.0 MCP Server (zero dependencies, zero Muse coupling).
 
-Works day-1 with Claude Code, Cursor, Codex, and Meta Muse via `uvx omnikeep-muse mcp` or `ok mcp`.
+Works day-1 with Claude Code, Cursor, Codex, and Meta Muse via `uvx omnikeep-muse==0.2.0rc1 mcp` or `ok mcp`.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -316,15 +318,21 @@ def handle_rpc_message(db: OmniKeepDB, msg: Any) -> dict[str, Any] | None:
                     "isError": False,
                 },
             }
-        except Exception as exc:
-            return {
-                "jsonrpc": "2.0",
-                "id": msg_id,
-                "result": {
-                    "content": [{"type": "text", "text": f"Error: {exc}"}],
-                    "isError": True,
-                },
-            }
+        except (KeyError, ValueError, TypeError, OverflowError) as exc:
+            # Keep actionable validation messages, including migration hints.
+            message = str(exc)
+        except (sqlite3.Error, OSError) as exc:
+            # Keep paths, query text and tool arguments out of logs and replies.
+            logging.getLogger(__name__).error("MCP tool failed (%s)", type(exc).__name__)
+            message = "Storage or I/O failure"
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "content": [{"type": "text", "text": f"Error: {message}"}],
+                "isError": True,
+            },
+        }
 
     if msg_id is not None:
         return {

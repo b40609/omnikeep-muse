@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OmniKeep core v1 operation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v","scope","event_id","seq","item_id","action","base_rev","value"],
+  "$defs": {
+    "id": {"type":"string","minLength":1,"maxLength":160,"pattern":"^[^@\\s]"},
+    "target": {"anyOf":[{"$ref":"#/$defs/id"},{"enum":["@profile","@discovery"]}]},
+    "save": {
+      "type":"object","additionalProperties":false,
+      "anyOf":[{"required":["url"]},{"required":["note"]}],
+      "properties": {
+        "url":{"type":"string","maxLength":8192},"note":{"type":"string","maxLength":100000},
+        "title":{"type":"string","maxLength":500},"kind":{"$ref":"#/$defs/id"},"source":{"$ref":"#/$defs/id"}
+      }
+    },
+    "document": {
+      "type":"object","additionalProperties":false,"required":["kind","origin","rights","obtained_at_ms"],
+      "properties": {
+        "kind":{"enum":["metadata","caption","description","excerpt","selection","article","document","transcript","readme","post"]},
+        "origin":{"enum":["user","publisher","official"]},"rights":{"enum":["metadata","excerpt","full"]},
+        "obtained_at_ms":{"type":"integer","minimum":1,"maximum":9007199254740991},
+        "body":{"type":"string","maxLength":1000000},"title":{"type":"string","maxLength":500},
+        "author":{"type":"string","maxLength":300},"published":{"type":"string","maxLength":80}
+      }
+    },
+    "weights": {"type":"object","maxProperties":500,"additionalProperties":{"type":"integer","minimum":-100,"maximum":100}}
+  },
+  "properties": {
+    "v":{"const":1},
+    "scope":{
+      "type":"object","additionalProperties":false,"required":["private","owner","instance","generation"],
+      "properties":{
+        "private":{"const":true},"owner":{"$ref":"#/$defs/id"},
+        "instance":{"$ref":"#/$defs/id"},"generation":{"$ref":"#/$defs/id"}
+      }
+    },
+    "event_id":{"$ref":"#/$defs/id"},"item_id":{"$ref":"#/$defs/target"},"after":{"$ref":"#/$defs/id"},
+    "sync_generation":{"$ref":"#/$defs/id"},"base_event":{"$ref":"#/$defs/id"},
+    "seq":{"type":"integer","minimum":1,"maximum":9007199254740991},
+    "base_rev":{"type":"integer","minimum":0,"maximum":9007199254740990},
+    "action":{"enum":["save","note","resolve_note","title","starred","archived","read","progress","finish",
+      "like","skip","dislike","retract","tag_add","tag_remove","delete","restore","document","analysis",
+      "attachment","confirm_alias","profile_patch","profile_replace","discovery_request"]},
+    "value":true
+  },
+  "allOf":[
+    {"if":{"properties":{"action":{"const":"save"}}},"then":{"properties":{"base_rev":{"const":0},"value":{"$ref":"#/$defs/save"}}}},
+    {"if":{"properties":{"action":{"const":"document"}}},"then":{"properties":{"value":{"$ref":"#/$defs/document"}}}},
+    {"if":{"properties":{"action":{"enum":["starred","archived"]}}},"then":{"properties":{"value":{"type":"boolean"}}}},
+    {"if":{"properties":{"action":{"enum":["note","title","tag_add","tag_remove","retract"]}}},"then":{"properties":{"value":{"type":"string"}}}},
+    {"if":{"properties":{"action":{"enum":["read","finish","like","dislike","skip","delete","restore"]}}},"then":{"properties":{"value":{"type":"null"}}}},
+    {"if":{"properties":{"action":{"const":"progress"}}},"then":{"properties":{"value":{"type":"integer","minimum":0,"maximum":100}}}},
+    {"if":{"properties":{"action":{"const":"profile_patch"}}},"then":{"properties":{"item_id":{"const":"@profile"},"value":{
+      "type":"object","additionalProperties":false,"required":["set","remove"],
+      "properties":{"set":{"$ref":"#/$defs/weights"},"remove":{"type":"array","items":{"type":"string"},"maxItems":500}}
+    }}}},
+    {"if":{"properties":{"action":{"const":"profile_replace"}}},"then":{"properties":{"item_id":{"const":"@profile"},"value":{
+      "type":"object","required":["format","version","weights"],"properties":{
+        "format":{"const":"omnikeep.profile"},"version":{"const":1},"weights":{"$ref":"#/$defs/weights"}
+      }
+    }}}},
+    {"if":{"properties":{"action":{"const":"discovery_request"}}},"then":{"properties":{"item_id":{"const":"@discovery"},"base_rev":{"const":0},"value":{
+      "type":"object","required":["platform"],"additionalProperties":false,"properties":{"platform":{"$ref":"#/$defs/id"}}
+    }}}},
+    {"if":{"properties":{"action":{"const":"resolve_note"}}},"then":{"properties":{"value":{
+      "type":"object","required":["conflict","note"],"additionalProperties":false,
+      "properties":{"conflict":{"$ref":"#/$defs/id"},"note":{"type":"string","maxLength":100000}}
+    }}}},
+    {"if":{"properties":{"action":{"const":"attachment"}}},"then":{"properties":{"value":{
+      "type":"object","required":["name","base64"],"additionalProperties":false,
+      "properties":{"name":{"$ref":"#/$defs/id"},"base64":{"type":"string","contentEncoding":"base64","maxLength":1500000}}
+    }}}},
+    {"if":{"properties":{"action":{"const":"confirm_alias"}}},"then":{"properties":{"value":{
+      "type":"object","required":["platform","kind","external_id"],"additionalProperties":false,
+      "properties":{"platform":{"$ref":"#/$defs/id"},"kind":{"$ref":"#/$defs/id"},"external_id":{"$ref":"#/$defs/id"}}
+    }}}},
+    {"if":{"properties":{"action":{"const":"analysis"}}},"then":{"properties":{"value":{
+      "type":"object","required":["content_rev","quotes","summary","detail"],"additionalProperties":false,
+      "properties":{"content_rev":{"type":"integer","minimum":1},"quotes":{"type":"array","minItems":1,"maxItems":12,
+      "items":{"type":"string","minLength":1,"maxLength":2000}},"summary":{"type":"string","maxLength":2000},
+      "detail":{"type":"string","maxLength":20000}}
+    }}}}
+  ]
+}

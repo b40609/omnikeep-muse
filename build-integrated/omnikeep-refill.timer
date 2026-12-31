@@ -1,0 +1,10 @@
+[Unit]
+Description=Check due OmniKeep subscriptions
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Persistent=true
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

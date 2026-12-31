@@ -1,0 +1,3 @@
+[tool.deptry.package_module_name_map]
+# WebApp CI checks the CLI before any of the CLI-only wheels are installed.
+pillow = ["PIL"]

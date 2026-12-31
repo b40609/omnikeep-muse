@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OmniKeep for Muse v0.1 — Auditable, SHA-256 Pinned Installer (Zero Daemon, Zero Docker)
+# Legacy installer, pinned to OmniKeep for Muse v0.1 — Auditable, SHA-256 Pinned Installer (Zero Daemon, Zero Docker)
 set -euo pipefail
 
 VERSION="0.1.0"

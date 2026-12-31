@@ -779,7 +779,7 @@ def extract_html(html_text: str) -> ExtractionResult:
     try:
         parser.feed(html_text)
         parser.close()
-    except Exception as exc:
+    except (AssertionError, RuntimeError, ValueError) as exc:
         # Preserve whatever partial DOM was built while keeping the failure observable.
         parse_error = f"{type(exc).__name__}: {exc}"
         logger.warning("HTML parse error (partial DOM retained): %s", parse_error)

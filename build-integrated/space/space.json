@@ -1,0 +1,8 @@
+{
+  "description": "OmniKeep second-brain inbox with swipe deck for saving and judging articles, videos and posts.",
+  "entry": "client/dist/index.html",
+  "name": "OmniKeep 新版驗收",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "omnikeep-xin-ban-yan-shou"
+}

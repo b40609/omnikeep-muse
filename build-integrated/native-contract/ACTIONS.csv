@@ -1,0 +1,16 @@
+action,reported_name,app_tsx_call,request_fields,response_fields
+addClientItem,addclientitem,True,5,1
+addItem,additem,False,1,17
+applyClientPatch,applyclientpatch,True,10,1
+bulkDelete,bulkdelete,True,1,1
+editTags,edittags,False,2,1
+getState,getstate,True,0,20
+importDeck,importdeck,False,8,8
+importItems,importitems,False,7,2
+listSyncQueue,listsyncqueue,False,1,6
+markSynced,marksynced,False,1,1
+mutateItem,mutateitem,False,2,1
+repairCoversAndTags,,False,0,6
+requestDiscovery,requestdiscovery,True,2,7
+savePrefs,saveprefs,True,1,1
+saveThemes,savethemes,True,5,1

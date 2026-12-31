@@ -1,0 +1,11 @@
+[Unit]
+Description=Resume pending OmniKeep captures
+
+[Timer]
+OnStartupSec=45
+OnUnitInactiveSec=60
+AccuracySec=10
+Unit=omnikeep-capture.service
+
+[Install]
+WantedBy=timers.target

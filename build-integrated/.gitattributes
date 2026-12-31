@@ -1,0 +1,12 @@
+# The power-test manifest covers exact file bytes, including existing line endings.
+*.py -text whitespace=cr-at-eol
+*.csv -text whitespace=cr-at-eol
+*.sh text eol=lf
+installer.sha256 text eol=lf
+SHA256SUMS text eol=lf
+proof/rc5-candidate-20261231/guest*.patch text eol=lf
+space/** -text
+native-contract/*.csv -text
+native-contract/*.json -text
+*.sha256 text eol=lf
+SHA256SUMS.members text eol=lf
